@@ -2,11 +2,15 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 import plotly.express as px
-from sklearn.ensemble import IsolationForest
+import plotly.graph_objects as go
+from sklearn.ensemble import IsolationForest, RandomForestRegressor
 
+# ==============================================================================
+# إعداد الصفحة والهوية البصرية للمنصة الاحترافية (v2.0 Enterprise)
+# ==============================================================================
 st.set_page_config(
-    page_title="Telecom AI-Core Suite | منصة الذكاء الاصطناعي للاتصالات",
-    page_icon="📡",
+    page_title="Telecom AI-Core Suite v2.0 | Autonomous Network & Revenue Platform",
+    page_icon="🛰️",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -15,35 +19,45 @@ st.markdown(
     """
     <style>
         .main-header {
-            background: linear-gradient(90deg, #0f2027, #203a43, #2c5364);
-            padding: 20px;
-            border-radius: 12px;
+            background: linear-gradient(135deg, #09151e 0%, #163245 50%, #1f4e68 100%);
+            padding: 22px;
+            border-radius: 14px;
             color: white;
-            margin-bottom: 20px;
+            margin-bottom: 18px;
+            border: 1px solid rgba(255,255,255,0.12);
+        }
+        .badge {
+            background-color: #00c896;
+            color: #06211a;
+            padding: 3px 10px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: bold;
         }
     </style>
     <div class="main-header">
-        <h2>📡 Telecom AI-Core Suite — المنصة الموحدة لإدارة الشبكات والطاقة وحماية الإيرادات</h2>
-        <p>نظام ذكاء اصطناعي متكامل لتحسين أداء 4G/Broadband، الصيانة التنبؤية لطاقة الأبراج، وكشف الاحتيال في الزمن الحقيقي</p>
+        <span class="badge">ENTERPRISE AUTONOMOUS EDITION v2.0</span>
+        <h2 style="margin-top:8px;">🛰️ Telecom AI-Core Suite — منصة التشغيل الذاتي للشبكات والطاقة وحماية الإيرادات</h2>
+        <p style="margin-bottom:0;">تجمع قدرات SON لتحسين التغطية، التنبؤ الزمني بالازدحام، الصيانة التنبؤية للأبراج، كشف الاحتيال والـ Churn، ومساعد NOC الذكي</p>
     </div>
     """,
     unsafe_allow_html=True,
 )
 
 
+# ==============================================================================
+# 1. محرك البيانات والنماذج التحليلية المتقدمة
+# ==============================================================================
 @st.cache_data
-def generate_telecom_suite_data(seed: int = 42):
+def generate_enterprise_telecom_data(seed: int = 42):
     np.random.seed(seed)
     governorates = ["صنعاء", "إب", "تعز", "عدن", "الحديدة"]
     n_sites = 200
 
-    site_ids = [
-        f"SITE_{gov[:2]}_{100 + i}"
-        for i, gov in enumerate(np.random.choice(governorates, n_sites))
-    ]
     gov_list = np.random.choice(governorates, n_sites)
+    site_ids = [f"SITE_{gov[:2]}_{100 + i}" for i, gov in enumerate(gov_list)]
 
-    prb_util = np.round(np.random.uniform(25, 98, n_sites), 1)
+    prb_util = np.round(np.random.uniform(22, 98, n_sites), 1)
     sinr_db = np.round(
         np.clip(24 - prb_util * 0.16 + np.random.normal(0, 2, n_sites), -3, 28), 1
     )
@@ -54,11 +68,10 @@ def generate_telecom_suite_data(seed: int = 42):
     throughput_mbps = np.round(
         np.clip((100 - prb_util * 0.5) * (sinr_db / 10) * 6, 8, 420), 1
     )
-
-    battery_soh = np.round(np.random.uniform(52, 99, n_sites), 1)
-    bbu_temp = np.round(np.random.uniform(35, 76, n_sites), 1)
-    diesel_liters_day = np.round(np.random.uniform(8, 45, n_sites), 1)
-    solar_share_pct = np.round(np.random.uniform(20, 85, n_sites), 1)
+    battery_soh = np.round(np.random.uniform(50, 99, n_sites), 1)
+    bbu_temp = np.round(np.random.uniform(34, 77, n_sites), 1)
+    diesel_liters_day = np.round(np.random.uniform(7, 46, n_sites), 1)
+    solar_share_pct = np.round(np.random.uniform(20, 88, n_sites), 1)
 
     sites_df = pd.DataFrame(
         {
@@ -75,35 +88,71 @@ def generate_telecom_suite_data(seed: int = 42):
         }
     )
 
+    # نموذج كشف الشذوذ متعدد الأبعاد
     iso = IsolationForest(contamination=0.08, random_state=seed)
     features = ["PRB_Utilization_Pct", "Latency_ms", "Battery_SOH_Pct", "BBU_Temp_C"]
     sites_df["Anomaly_Flag"] = np.where(
         iso.fit_predict(sites_df[features]) == -1, "شذوذ حرج ⚠️", "طبيعي ✅"
     )
 
-    def decide_action(r):
+    # محرك SON لحساب معاملات التعديل الهندسي الدقيقة (مستلهم من Nokia MantaRay SON)
+    def compute_son_parameters(r):
+        if r["PRB_Utilization_Pct"] > 90:
+            return "CIO: +4 dB | RET Tilt: +2° | Offload F2"
+        elif r["PRB_Utilization_Pct"] > 85:
+            return "CIO: +2 dB | RET Tilt: +1° | Load Balance"
+        elif r["SINR_dB"] < 5:
+            return "PCI Mod3 Check | Power Boost +1.5 dB"
+        elif r["PRB_Utilization_Pct"] < 35:
+            return "MIMO Micro-Sleep (2T2R) | Save ~18% Power"
+        return "Optimal RF Parameters (No Change)"
+
+    # محرك القرارات المركب (يعرض الأولوية القصوى + الإجراء الثانوي إن وجد)
+    def decide_composite_action(r):
+        actions = []
         if r["BBU_Temp_C"] >= 68 or r["Battery_SOH_Pct"] < 62:
-            return "صيانة تنبؤية عاجلة (بطارية / تبريد BBU)"
+            actions.append("صيانة تنبؤية عاجلة (بطارية/تبريد)")
         if r["PRB_Utilization_Pct"] > 85 and r["Latency_ms"] > 50:
-            return "توجيه ترافيك آلي (CIO +3dB / Load Balancing)"
-        if r["PRB_Utilization_Pct"] < 35:
-            return "توفير طاقة ليلي (MIMO Micro-Sleep)"
-        return "تشغيل مثالي مستقر"
+            actions.append("توجيه ترافيك آلي (SON Load Balancing)")
+        elif r["PRB_Utilization_Pct"] < 35:
+            actions.append("توفير طاقة ليلي (MIMO Micro-Sleep)")
+        return " + ".join(actions) if actions else "تشغيل مثالي مستقر"
 
-    sites_df["MAPK_Agent_Decision"] = sites_df.apply(decide_action, axis=1)
+    sites_df["SON_RF_Tuning"] = sites_df.apply(compute_son_parameters, axis=1)
+    sites_df["MAPK_Agent_Decision"] = sites_df.apply(decide_composite_action, axis=1)
 
+    # بيانات التنبؤ الزمني لحمل الشبكة للـ 24 ساعة القادمة (24-Hour Traffic Forecast)
+    hours = np.arange(0, 24)
+    base_curve = (
+        42
+        + 28 * np.sin((hours - 8) * np.pi / 12) ** 2
+        + 18 * np.sin((hours - 19) * np.pi / 5) ** 2
+    )
+    forecast_df = pd.DataFrame(
+        {
+            "Hour": [f"{h:02d}:00" for h in hours],
+            "Hour_Num": hours,
+            "Historical_Avg_PRB": np.round(base_curve + np.random.normal(0, 2, 24), 1),
+            "AI_Predicted_PRB": np.round(np.clip(base_curve + 3.5 + np.random.normal(0, 1.5, 24), 15, 99), 1),
+            "Predicted_Latency_ms": np.round(14 + (base_curve / 100) ** 3 * 65, 1),
+        }
+    )
+
+    # بيانات سجلات المشتركين (CDR Fraud + Churn Risk)
     n_subs = 500
     sub_ids = [f"77{np.random.randint(1000000, 9999999)}" for _ in range(n_subs)]
     outgoing_calls_hr = np.random.poisson(3, n_subs)
     incoming_calls_hr = np.random.poisson(3, n_subs)
     unique_cells_visited = np.random.randint(1, 15, n_subs)
     call_duration_avg_sec = np.random.uniform(40, 240, n_subs)
+    complaint_tickets_30d = np.random.choice([0, 0, 0, 1, 2, 3, 4], n_subs)
+    usage_drop_pct = np.round(np.random.uniform(-10, 65, n_subs), 1)
 
-    fraud_indices = np.random.choice(n_subs, 18, replace=False)
-    outgoing_calls_hr[fraud_indices] = np.random.randint(45, 110, 18)
-    incoming_calls_hr[fraud_indices] = np.random.choice([0, 1], 18)
+    fraud_indices = np.random.choice(n_subs, 20, replace=False)
+    outgoing_calls_hr[fraud_indices] = np.random.randint(48, 110, 20)
+    incoming_calls_hr[fraud_indices] = np.random.choice([0, 1], 20)
     unique_cells_visited[fraud_indices] = 1
-    call_duration_avg_sec[fraud_indices] = np.random.uniform(180, 420, 18)
+    call_duration_avg_sec[fraud_indices] = np.random.uniform(180, 420, 20)
 
     cdr_df = pd.DataFrame(
         {
@@ -113,6 +162,8 @@ def generate_telecom_suite_data(seed: int = 42):
             "Incoming_Calls_Hr": incoming_calls_hr,
             "Unique_Cells_24h": unique_cells_visited,
             "Avg_Call_Sec": np.round(call_duration_avg_sec, 1),
+            "Complaints_30d": complaint_tickets_30d,
+            "Usage_Drop_Pct": usage_drop_pct,
         }
     )
 
@@ -136,20 +187,29 @@ def generate_telecom_suite_data(seed: int = 42):
         np.round(cdr_df["Outgoing_Calls_Hr"] * 2.4, 2),
         0.0,
     )
+    # حساب احتمالية مغادرة المشترك (Churn Risk Score %)
+    cdr_df["Churn_Risk_Pct"] = np.clip(
+        np.round(cdr_df["Complaints_30d"] * 18 + cdr_df["Usage_Drop_Pct"] * 0.75, 1),
+        2,
+        98,
+    )
 
-    return sites_df, cdr_df
+    return sites_df, forecast_df, cdr_df
 
 
-sites_df, cdr_df = generate_telecom_suite_data()
+sites_df, forecast_df, cdr_df = generate_enterprise_telecom_data()
 
-st.sidebar.header("⚙️ لوحة التحكم والبيانات")
+# ==============================================================================
+# 2. الشريط الجانبي: الفلترة ورفع ملفات البيانات الحقيقية (KPIs + CDRs)
+# ==============================================================================
+st.sidebar.header("⚙️ مركز التحكم والبيانات الحية")
 selected_gov = st.sidebar.multiselect(
-    "تصفية حسب المحافظة:",
+    "تصفية النطاق الجغرافي (المحافظات):",
     options=sites_df["Governorate"].unique(),
     default=sites_df["Governorate"].unique(),
 )
 
-uploaded_kpi = st.sidebar.file_uploader("📂 رفع ملف KPIs حقيقي للشركة (CSV)", type=["csv"])
+uploaded_kpi = st.sidebar.file_uploader("📂 رفع ملف KPIs الشبكة والطاقة (CSV)", type=["csv"])
 if uploaded_kpi is not None:
     try:
         custom_df = pd.read_csv(uploaded_kpi)
@@ -166,98 +226,123 @@ if uploaded_kpi is not None:
             "Solar_Share_Pct",
         }
         if required_cols.issubset(set(custom_df.columns)):
-            iso_custom = IsolationForest(contamination=0.08, random_state=42)
+            iso_c = IsolationForest(contamination=0.08, random_state=42)
             custom_df["Anomaly_Flag"] = np.where(
-                iso_custom.fit_predict(
-                    custom_df[
-                        ["PRB_Utilization_Pct", "Latency_ms", "Battery_SOH_Pct", "BBU_Temp_C"]
-                    ]
+                iso_c.fit_predict(
+                    custom_df[["PRB_Utilization_Pct", "Latency_ms", "Battery_SOH_Pct", "BBU_Temp_C"]]
                 )
                 == -1,
                 "شذوذ حرج ⚠️",
                 "طبيعي ✅",
             )
-            custom_df["MAPK_Agent_Decision"] = custom_df.apply(
+            custom_df["SON_RF_Tuning"] = custom_df.apply(
                 lambda r: (
-                    "صيانة تنبؤية عاجلة (بطارية / تبريد BBU)"
-                    if (r["BBU_Temp_C"] >= 68 or r["Battery_SOH_Pct"] < 62)
+                    "CIO: +4 dB | RET Tilt: +2° | Offload F2"
+                    if r["PRB_Utilization_Pct"] > 90
                     else (
-                        "توجيه ترافيك آلي (CIO +3dB / Load Balancing)"
-                        if (r["PRB_Utilization_Pct"] > 85 and r["Latency_ms"] > 50)
+                        "CIO: +2 dB | RET Tilt: +1° | Load Balance"
+                        if r["PRB_Utilization_Pct"] > 85
                         else (
-                            "توفير طاقة ليلي (MIMO Micro-Sleep)"
+                            "MIMO Micro-Sleep (2T2R) | Save ~18% Power"
                             if r["PRB_Utilization_Pct"] < 35
-                            else "تشغيل مثالي مستقر"
+                            else "Optimal RF Parameters (No Change)"
                         )
                     )
                 ),
                 axis=1,
             )
+
+            def _comp_act(r):
+                acts = []
+                if r["BBU_Temp_C"] >= 68 or r["Battery_SOH_Pct"] < 62:
+                    acts.append("صيانة تنبؤية عاجلة (بطارية/تبريد)")
+                if r["PRB_Utilization_Pct"] > 85 and r["Latency_ms"] > 50:
+                    acts.append("توجيه ترافيك آلي (SON Load Balancing)")
+                elif r["PRB_Utilization_Pct"] < 35:
+                    acts.append("توفير طاقة ليلي (MIMO Micro-Sleep)")
+                return " + ".join(acts) if acts else "تشغيل مثالي مستقر"
+
+            custom_df["MAPK_Agent_Decision"] = custom_df.apply(_comp_act, axis=1)
             sites_df = custom_df
-            st.sidebar.success("تم تحميل بيانات الشركة وتحليلها بنجاح!")
+            st.sidebar.success("تم تحليل ملف KPIs الحقيقي بنجاح!")
         else:
             missing = sorted(list(required_cols - set(custom_df.columns)))
-            st.sidebar.error(f"الملف ينقصه الأعمدة التالية: {', '.join(missing)}")
+            st.sidebar.error(f"أعمدة ناقصة: {', '.join(missing)}")
     except Exception as exc:
-        st.sidebar.error(f"خطأ في قراءة الملف: {exc}")
+        st.sidebar.error(f"تعذر قراءة الملف: {exc}")
 
 filtered_sites = sites_df[sites_df["Governorate"].isin(selected_gov)]
 filtered_cdr = cdr_df[cdr_df["Governorate"].isin(selected_gov)]
 
-col1, col2, col3, col4 = st.columns(4)
+# ==============================================================================
+# 3. مؤشرات الأداء التنفيذية العليا (Executive KPIs)
+# ==============================================================================
+c1, c2, c3, c4, c5 = st.columns(5)
 congested_count = int((filtered_sites["PRB_Utilization_Pct"] > 85).sum())
 maintenance_count = int(
     ((filtered_sites["BBU_Temp_C"] >= 68) | (filtered_sites["Battery_SOH_Pct"] < 62)).sum()
 )
 fraud_count = int((filtered_cdr["Fraud_Status"] == "اشتباه SIM Box 🚨").sum())
+high_churn_count = int((filtered_cdr["Churn_Risk_Pct"] >= 70).sum())
 saved_revenue_monthly = float(filtered_cdr["Estimated_Daily_Loss_USD"].sum() * 30)
 
-col1.metric("📶 خلايا مزدحمة (>85% PRB)", f"{congested_count} خلية", "تحتاج موازنة أحمال")
-col2.metric("🔋 أبراج تحتاج صيانة تنبؤية", f"{maintenance_count} برج", "إنذار مبكر 48 ساعة")
-col3.metric("🚨 شرائح SIM Box مكتشفة", f"{fraud_count} شريحة", "إيقاف فوري مقترح")
-col4.metric("💰 الإيراد المحمي شهرياً", f"${saved_revenue_monthly:,.0f}", "+ وفورات الوقود")
+c1.metric("📶 خلايا مزدحمة (>85%)", f"{congested_count} خلية", "SON جاهز للتنفيذ")
+c2.metric("🔋 صيانة تنبؤية للأبراج", f"{maintenance_count} برج", "إنذار مبكر 48 ساعة")
+c3.metric("🚨 شرائح SIM Box", f"{fraud_count} شريحة", "حظر فوري مقترح")
+c4.metric("📉 خطر مغادرة (Churn)", f"{high_churn_count} مشترك", "تحتاج عرض احتفاظ")
+c5.metric("💰 الإيراد المحمي شهرياً", f"${saved_revenue_monthly:,.0f}", "+ وفورات الوقود")
 
-tab1, tab2, tab3, tab4 = st.tabs(
+# ==============================================================================
+# 4. التبويبات الخمسة للمنصة الشاملة
+# ==============================================================================
+tab1, tab2, tab3, tab4, tab5 = st.tabs(
     [
-        "1️⃣ تحسين الشبكة والاختناقات (RAN & QoE)",
+        "1️⃣ التحسين الذاتي والتنبؤ (SON & Forecast)",
         "2️⃣ طاقة الأبراج والصيانة التنبؤية (NOC Energy)",
-        "3️⃣ كشف الاحتيال وحماية الإيرادات (Fraud AI)",
-        "4️⃣ حاسبة العائد المالي للشركة (ROI Simulator)",
+        "3️⃣ حماية الإيرادات والعملاء (Fraud & Churn)",
+        "4️⃣ مساعد العمليات الذكي (Agentic NOC Copilot)",
+        "5️⃣ محاكي العائد المالي (Executive ROI)",
     ]
 )
 
 with tab1:
-    st.subheader("تحليل الازدحام وقرارات وكيل الذكاء الاصطناعي (MAPK Agent)")
-    c1, c2 = st.columns([3, 2])
-    with c1:
+    st.subheader("التنبؤ الزمني بحمل الشبكة (24 ساعة) وضبط معاملات الراديو (SON)")
+    col_a, col_b = st.columns([3, 2])
+    with col_a:
+        fig_fc = go.Figure()
+        fig_fc.add_trace(
+            go.Scatter(
+                x=forecast_df["Hour"],
+                y=forecast_df["Historical_Avg_PRB"],
+                name="المتوسط التاريخي PRB (%)",
+                line=dict(color="#5dade2", dash="dot"),
+            )
+        )
+        fig_fc.add_trace(
+            go.Scatter(
+                x=forecast_df["Hour"],
+                y=forecast_df["AI_Predicted_PRB"],
+                name="تنبؤ الذكاء الاصطناعي PRB (%)",
+                line=dict(color="#f39c12", width=3),
+            )
+        )
+        fig_fc.add_hline(y=85, line_dash="dash", line_color="red", annotation_text="عتبة الاختناق 85%")
+        fig_fc.update_layout(title="التنبؤ الاستباقي بالازدحام للـ 24 ساعة القادمة", xaxis_title="الساعة", yaxis_title="PRB (%)")
+        st.plotly_chart(fig_fc, use_container_width=True)
+
+    with col_b:
         fig_ran = px.scatter(
             filtered_sites,
             x="PRB_Utilization_Pct",
             y="Latency_ms",
-            color="MAPK_Agent_Decision",
+            color="SON_RF_Tuning",
             size="Throughput_Mbps",
             hover_data=["Site_ID", "Governorate", "SINR_dB"],
-            title="العلاقة بين استهلاك الموارد (PRB %) وزمن التأخير وقرارات الوكيل الآلي",
-        )
-        fig_ran.add_vline(
-            x=85, line_dash="dash", line_color="red", annotation_text="عتبة الازدحام 85%"
+            title="توزيع قرارات الضبط الذاتي للمعاملات (SON Auto-Tuning)",
         )
         st.plotly_chart(fig_ran, use_container_width=True)
-    with c2:
-        decision_counts = (
-            filtered_sites["MAPK_Agent_Decision"].value_counts().reset_index()
-        )
-        decision_counts.columns = ["القرار الآلي", "عدد المواقع"]
-        fig_pie = px.pie(
-            decision_counts,
-            names="القرار الآلي",
-            values="عدد المواقع",
-            hole=0.45,
-            title="توزيع الإجراءات الذاتية لوكيل NOC",
-        )
-        st.plotly_chart(fig_pie, use_container_width=True)
 
-    st.markdown("**قائمة المواقع ذات الأولوية للتدخل الهندسي الفوري:**")
+    st.markdown("**جدول أوامر الضبط الهندسي الآلي (SON Execution Table):**")
     priority_sites = filtered_sites[filtered_sites["PRB_Utilization_Pct"] > 85].sort_values(
         by="PRB_Utilization_Pct", ascending=False
     )
@@ -268,7 +353,7 @@ with tab1:
                 "Governorate",
                 "PRB_Utilization_Pct",
                 "Latency_ms",
-                "Throughput_Mbps",
+                "SON_RF_Tuning",
                 "MAPK_Agent_Decision",
             ]
         ],
@@ -276,28 +361,22 @@ with tab1:
     )
 
 with tab2:
-    st.subheader("مراقبة البطاريات وحرارة وحدات البث وتوفير الديزل")
-    c1, c2 = st.columns(2)
-    with c1:
+    st.subheader("إدارة طاقة الأبراج والصيانة التنبؤية للبطاريات ووحدات البث")
+    e1, e2 = st.columns(2)
+    with e1:
         fig_energy = px.scatter(
             filtered_sites,
             x="Battery_SOH_Pct",
             y="BBU_Temp_C",
             color="Anomaly_Flag",
             hover_data=["Site_ID", "Governorate", "Diesel_Liters_Day"],
-            title="خريطة المخاطر الحرارية وصحة البطاريات (SOH %) في الأبراج",
+            title="مصفوفة الخطر الحراري وصحة البطاريات (SOH %)",
         )
-        fig_energy.add_hline(
-            y=68, line_dash="dash", line_color="crimson", annotation_text="خطر حرارة 68°C"
-        )
-        fig_energy.add_vline(
-            x=62,
-            line_dash="dash",
-            line_color="orange",
-            annotation_text="حد استبدال البطارية 62%",
-        )
+        fig_energy.add_hline(y=68, line_dash="dash", line_color="crimson", annotation_text="خطر حرارة 68°C")
+        fig_energy.add_vline(x=62, line_dash="dash", line_color="orange", annotation_text="استبدال بطارية <62%")
         st.plotly_chart(fig_energy, use_container_width=True)
-    with c2:
+
+    with e2:
         gov_diesel = (
             filtered_sites.groupby("Governorate")[["Diesel_Liters_Day", "Solar_Share_Pct"]]
             .mean()
@@ -308,71 +387,125 @@ with tab2:
             x="Governorate",
             y="Diesel_Liters_Day",
             color="Solar_Share_Pct",
-            title="متوسط استهلاك الديزل اليومي لكل برج حسب المحافظة (لتر/يوم)",
+            title="متوسط استهلاك الديزل (لتر/يوم) مقابل نسبة الطاقة الشمسية",
         )
         st.plotly_chart(fig_bar, use_container_width=True)
 
+    # زر تصدير أوامر الصيانة الميدانية
+    maint_orders = filtered_sites[
+        (filtered_sites["BBU_Temp_C"] >= 68) | (filtered_sites["Battery_SOH_Pct"] < 62)
+    ]
+    st.download_button(
+        label="📥 تصدير أوامر الصيانة الميدانية الاستباقية (CSV)",
+        data=maint_orders.to_csv(index=False).encode("utf-8-sig"),
+        file_name="NOC_Proactive_Maintenance_Orders.csv",
+        mime="text/csv",
+    )
+
 with tab3:
-    st.subheader("محرك كشف تمرير المكالمات غير الشرعي (SIM Box) وتسرب الإيرادات")
-    c1, c2 = st.columns([3, 2])
-    with c1:
+    st.subheader("محرك كشف احتيال SIM Box والتنبؤ بمغادرة العملاء (Churn Prediction)")
+    f1, f2 = st.columns(2)
+    with f1:
         fig_fraud = px.scatter(
             filtered_cdr,
             x="Outgoing_Calls_Hr",
             y="Incoming_Calls_Hr",
             color="Fraud_Status",
             size="Out_In_Ratio",
-            hover_data=[
-                "MSISDN",
-                "Governorate",
-                "Unique_Cells_24h",
-                "Estimated_Daily_Loss_USD",
-            ],
-            title="كشف السلوك الشاذ للمكالمات (مكالمات صادرة كثيفة مقابل صفر مكالمات واردة)",
+            hover_data=["MSISDN", "Governorate", "Estimated_Daily_Loss_USD"],
+            title="كشف تمرير المكالمات غير الشرعي (SIM Box Behavioral Detection)",
         )
         st.plotly_chart(fig_fraud, use_container_width=True)
-    with c2:
-        fraud_list = filtered_cdr[filtered_cdr["Fraud_Status"] == "اشتباه SIM Box 🚨"].sort_values(
-            by="Estimated_Daily_Loss_USD", ascending=False
+
+    with f2:
+        fig_churn = px.histogram(
+            filtered_cdr,
+            x="Churn_Risk_Pct",
+            color="Governorate",
+            nbins=20,
+            title="توزيع مؤشر احتمالية مغادرة المشتركين للشبكة (Churn Risk %)",
         )
-        st.markdown("**الشرائح المكتشفة عالية الخطورة (مرشحة للحظر الفوري):**")
-        st.dataframe(
-            fraud_list[
-                [
-                    "MSISDN",
-                    "Governorate",
-                    "Outgoing_Calls_Hr",
-                    "Out_In_Ratio",
-                    "Estimated_Daily_Loss_USD",
-                ]
-            ],
-            use_container_width=True,
-        )
+        fig_churn.add_vline(x=70, line_dash="dash", line_color="red", annotation_text="عتبة التدخل 70%")
+        st.plotly_chart(fig_churn, use_container_width=True)
+
+    fraud_list = filtered_cdr[filtered_cdr["Fraud_Status"] == "اشتباه SIM Box 🚨"].sort_values(
+        by="Estimated_Daily_Loss_USD", ascending=False
+    )
+    st.download_button(
+        label="📥 تصدير قائمة أرقام SIM Box للحظر الفوري (CSV)",
+        data=fraud_list.to_csv(index=False).encode("utf-8-sig"),
+        file_name="Fraud_SIM_Box_Block_List.csv",
+        mime="text/csv",
+    )
+    st.dataframe(
+        fraud_list[["MSISDN", "Governorate", "Outgoing_Calls_Hr", "Out_In_Ratio", "Estimated_Daily_Loss_USD"]],
+        use_container_width=True,
+    )
 
 with tab4:
-    st.subheader("محاكي العائد على الاستثمار (ROI) للإدارة المالية والتنفيذية")
-    st.write("أدخل أرقام الشركة الفعلية لحساب الوفورات السنوية المتوقعة من تشغيل المنصة:")
-    s1, s2, s3 = st.columns(3)
-    total_towers = s1.number_input(
-        "إجمالي عدد أبراج الشركة:", min_value=100, max_value=10000, value=1800, step=100
-    )
-    avg_fuel_cost_tower = s2.number_input(
-        "متوسط تكلفة الوقود والصيانة للبرج شهرياً ($):",
-        min_value=100,
-        max_value=5000,
-        value=650,
-        step=50,
-    )
-    fuel_saving_pct = s3.slider(
-        "نسبة التوفير المتوقعة بالذكاء الاصطناعي (%):",
-        min_value=10,
-        max_value=30,
-        value=18,
+    st.subheader("🤖 مساعد عمليات الشبكة الذكي (Agentic AI NOC Copilot)")
+    st.write("اسأل الوكيل الهندسي أو اختر أمراً جاهزاً لتوليد خطة التنفيذ وأوامر الشبكة:")
+
+    quick_prompt = st.selectbox(
+        "اختر سيناريو تحليلي فوري:",
+        [
+            "ما هي أخطر 5 مواقع تحتاج تدخلاً هندسياً فورياً الآن؟",
+            "ولّد أوامر تنفيذ SON (MML/CLI) لتفريغ الازدحام عن أعلى خلية",
+            "اعرض ملخص خطة توفير الطاقة والوقود للمحافظات المحددة",
+            "قدّم تقريراً تنفيذياً سريعاً للإدارة حول الاحتيال وحماية الإيرادات",
+        ],
     )
 
-    annual_energy_savings = (
-        total_towers * avg_fuel_cost_tower * 12 * (fuel_saving_pct / 100.0)
-    )
+    if st.button("⚡ تشغيل تحليل الوكيل الذكي"):
+        if "أخطر 5 مواقع" in quick_prompt:
+            top5 = filtered_sites.sort_values(
+                by=["PRB_Utilization_Pct", "BBU_Temp_C"], ascending=False
+            ).head(5)
+            st.warning("تقرير الأولوية القصوى لفرق الـ NOC:")
+            st.table(
+                top5[
+                    [
+                        "Site_ID",
+                        "Governorate",
+                        "PRB_Utilization_Pct",
+                        "BBU_Temp_C",
+                        "Battery_SOH_Pct",
+                        "MAPK_Agent_Decision",
+                    ]
+                ]
+            )
+        elif "أوامر تنفيذ SON" in quick_prompt:
+            worst_cell = filtered_sites.sort_values(by="PRB_Utilization_Pct", ascending=False).iloc[0]
+            st.code(
+                f"""# Automated SON Execution Script for {worst_cell['Site_ID']} ({worst_cell['Governorate']})
+# Current PRB Utilization: {worst_cell['PRB_Utilization_Pct']}% | Latency: {worst_cell['Latency_ms']} ms
+MOD CELLMLB: LocalCellId=1, InterFreqLoadEvalPrd=5, LoadOffset=4;
+MOD CELLHOPARACFG: LocalCellId=1, CellIndividualOffset=3;
+MOD RETSUBUNIT: DevNo=1, Tilt={int(worst_cell['PRB_Utilization_Pct'] // 15)};
+# Expected Result: ~14-18% PRB Offload to Secondary Carrier within 10 minutes.""",
+                language="bash",
+            )
+        elif "توفير الطاقة" in quick_prompt:
+            low_load = (filtered_sites["PRB_Utilization_Pct"] < 35).sum()
+            avg_diesel = filtered_sites["Diesel_Liters_Day"].mean()
+            st.success(
+                f"تم تحديد **{low_load} موقعاً** مؤهلاً لتفعيل وضع السكون الليلي (`MIMO Micro-Sleep`). "
+                f"متوسط استهلاك الديزل الحالي **{avg_diesel:.1f} لتر/يوم** للبرج، وتطبيق الجدولة الذكية يوفّر ما يقدر بـ **15%–20%** من الوقود."
+            )
+        else:
+            st.info(
+                f"تم رصد **{fraud_count} شريحة** بنمط `SIM Box` تسبب تسرباً مالياً يقدر بـ **${saved_revenue_monthly:,.0f} شهرياً**، "
+                f"بالإضافة إلى **{high_churn_count} مشتركاً** لديهم مؤشر مغادرة مرتفع (`Churn >= 70%`) يُنصح باستهدافهم بباقات ولاء."
+            )
+
+with tab5:
+    st.subheader("محاكي العائد المالي والاستثماري (Executive ROI Simulator)")
+    s1, s2, s3 = st.columns(3)
+    total_towers = s1.number_input("إجمالي عدد أبراج الشركة:", min_value=100, max_value=10000, value=1800, step=100)
+    avg_fuel_cost_tower = s2.number_input("متوسط تكلفة الوقود والصيانة للبرج شهرياً ($):", min_value=100, max_value=5000, value=650, step=50)
+    fuel_saving_pct = s3.slider("نسبة التوفير المتوقعة بالذكاء الاصطناعي (%):", min_value=10, max_value=30, value=18)
+
+    annual_energy_savings = total_towers * avg_fuel_cost_tower * 12 * (fuel_saving_pct / 100.0)
     annual_fraud_recovery = saved_revenue_monthly * 12 * (total_towers / 200.0)
     total_annual_value = annual_energy_savings + annual_fraud_recovery
 
@@ -380,4 +513,3 @@ with tab4:
     r1.success(f"**وفورات الطاقة والصيانة سنوياً:**\n\n### ${annual_energy_savings:,.0f}")
     r2.info(f"**الإيرادات المستردة من كشف الاحتيال سنوياً:**\n\n### ${annual_fraud_recovery:,.0f}")
     r3.warning(f"**إجمالي العائد المالي السنوي للشركة:**\n\n### ${total_annual_value:,.0f}")
-      
